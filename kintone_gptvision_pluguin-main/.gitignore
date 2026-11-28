@@ -6,3 +6,6 @@ dist/archive/
 # Local agent logs and tool config
 /logs/
 /opencode.json
+
+# Old build artifact kept locally only
+/dist/gpt_pluguin.zip
