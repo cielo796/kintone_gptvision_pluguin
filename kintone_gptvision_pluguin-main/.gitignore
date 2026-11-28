@@ -1,0 +1,8 @@
+node_modules/
+*.ppk
+*.ppk.bak
+dist/archive/
+
+# Local agent logs and tool config
+/logs/
+/opencode.json
