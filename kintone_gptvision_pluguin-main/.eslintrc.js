@@ -1,5 +1,4 @@
 module.exports = {
-  globals: { Kuc: 'readonly' },
   extends: [
     '@cybozu/eslint-config/globals/kintone.js',
     '@cybozu/eslint-config/lib/base.js',

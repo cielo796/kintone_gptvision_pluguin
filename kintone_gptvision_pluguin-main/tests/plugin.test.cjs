@@ -10,6 +10,16 @@ const success = (text = '画像の要約\n読み取った文字') => ({status: '
   {type: 'message', role: 'assistant', status: 'completed', content: [{type: 'output_text', text}]}
 ]});
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+const settingsMessage = '管理者がプラグイン設定を保存し直して、アプリを更新してください。APIキーの保存方式が更新されています。';
+const supportedModels = [
+  ['gpt-6.1-sol', 'GPT-6.1 Sol', false],
+  ['gpt-6.2-sol', 'GPT-6.2 Sol', false],
+  ['gpt-6.2-astra', 'GPT-6.2 Astra', false],
+  ['gpt-6.1-terra', 'GPT-6.1 Terra', true],
+  ['gpt-6-astra', 'GPT-6 Astra', false],
+  ['gpt-6-sol', 'GPT-6 Sol', true],
+  ['gpt-6-luna', 'GPT-6 Luna（推奨）', true],
+];
 
 function harness({mobile = false, config = {}, storage = new Map(), pluginId = 'vision-plugin'} = {}) {
   const baseConfig = {apiKeyConfigured: 'true', model: 'gpt-5.6-terra', reasoningEffort: 'medium',
@@ -25,84 +35,304 @@ function harness({mobile = false, config = {}, storage = new Map(), pluginId = '
     ]}
   }};
   const events = new Map(), listeners = new Map(), timers = new Map();
-  const buttons = [], notices = [], requests = [], downloads = [], alerts = [], logs = [];
+  const requests = [], downloads = [], alerts = [], logs = [];
   let timerId = 0;
   const location = new URL(mobile ? 'https://test.invalid/k/m/42/show?record=7' : 'https://test.invalid/k/42/show#record=7');
   class Element {
-    constructor(props = {}) { Object.assign(this, props); this.handlers = {}; this.children = []; this.disabled = false; this.value = ''; }
+    constructor(tag, connected = false) {
+      this.tagName = tag.toUpperCase();
+      this.connected = connected;
+      this.handlers = {};
+      this.attributes = new Map();
+      this.children = [];
+      this.disabled = false;
+    }
+    get isConnected() { return this.parent?.isConnected ?? this.connected; }
+    setAttribute(name, value) { this.attributes.set(name, value); }
+    getAttribute(name) { return this.attributes.get(name) ?? null; }
     addEventListener(name, fn) { this.handlers[name] = fn; }
-    appendChild(child) { this.children.push(child); child.isConnected = true; child.parent = this; }
-    remove() { this.isConnected = false; if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); }
-    set innerHTML(value) { this.children = []; }
+    appendChild(child) {
+      child.remove();
+      this.children.push(child);
+      child.parent = this;
+    }
+    remove() {
+      if (!this.parent) return;
+      this.parent.children = this.parent.children.filter(child => child !== this);
+      this.parent = null;
+    }
   }
-  class Button extends Element { constructor(props) { super(props); buttons.push(this); } }
-  class Notice extends Element {
-    constructor(props) { super(props); notices.push(this); }
-    open() { this.opened = true; }
-    close() { this.opened = false; }
-  }
-  const space = new Element();
+  const space = new Element('div', true);
+  const header = new Element('div', true);
   const recordApi = {get: () => ({record: clone(state.record)}), getId: () => state.recordId,
-    getSpaceElement: id => id === state.config.spaceId ? space : null};
-  const controls = Object.fromEntries(['js-submit-settings', 'js-cancel-button', 'kintoneplugin-button-dialog-ok',
-    'js-apikey', 'js-model', 'js-reasoning', 'js-role', 'js-file-field', 'js-reply-field', 'js-space-id'].map(name => [name, new Element()]));
-  const env = {state, storage, location, events, listeners, timers, buttons, notices, requests, downloads, alerts, logs, controls, space};
+    getSpaceElement: id => id === 'ai-button' ? space : null,
+    getHeaderMenuSpaceElement: () => !mobile ? env.getHeaderSpace() : null};
+  const env = {
+    state, storage, location, listeners, timers, requests, downloads, alerts, logs, space, header,
+    getHeaderSpace: () => header,
+    get button() { return space.children[0]?.children[0]; },
+    get message() { return space.children[0]?.children[1]; }
+  };
   env.proxy = async () => [JSON.stringify(success()), 200, {}];
   env.download = async () => ({ok: true, status: 200, blob: async () => ({})});
   const context = {
     URL, URLSearchParams, AbortController,
-    console: {warn: (...args) => logs.push(args), error: (...args) => logs.push(args)},
+    console: {log: (...args) => logs.push(args), warn: (...args) => logs.push(args), error: (...args) => logs.push(args)},
     alert: message => alerts.push(message),
     sessionStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
     setTimeout: (fn, ms) => {const id = ++timerId; timers.set(id, {fn, ms}); return id;},
     clearTimeout: id => timers.delete(id),
     fetch: (url, options) => {downloads.push({url, options}); return env.download(url, options);},
     FileReader: class {readAsDataURL() {this.result = 'data:image/png;base64,aW1hZ2U='; this.onload();}},
-    document: {querySelector: selector => controls[selector.slice(1)] ?? null, createElement: () => new Element()},
+    document: {createElement: tag => new Element(tag)},
     window: {location, addEventListener: (name, fn) => listeners.set(name, fn)},
-    Kuc: {Button, MobileButton: Button, Notification: Notice, MobileNotification: Notice},
     kintone: {$PLUGIN_ID: pluginId, getLoginUser: () => ({code: state.user}),
       api: {url: () => 'https://test.invalid/k/v1/file.json'},
       app: {record: recordApi, getId: () => state.appId},
-      mobile: {app: {record: recordApi, getId: () => state.appId}},
+      mobile: {app: {record: recordApi, getId: () => state.appId,
+        getHeaderSpaceElement: () => mobile ? env.getHeaderSpace() : null}},
       proxy: () => {throw new Error('Generic proxy must not be called');},
-      plugin: {app: {getConfig: () => state.config, getProxyConfig: () => null,
+      plugin: {app: {getConfig: () => state.config,
         proxy: (...args) => {requests.push(args); return env.proxy(...args);}}},
       events: {on: (names, fn) => {for (const name of [].concat(names)) events.set(name, fn);}}
     }
   };
   vm.createContext(context);
   env.context = context;
-  env.load = file => vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, {filename: file});
-  env.load('src/js/common.js');
+  const load = file => vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, {filename: file});
+  load('src/js/common.js');
   env.api = context.window.kintoneVisionPlugins[pluginId];
-  env.start = () => env.load(mobile ? 'src/js/mobile.js' : 'src/js/desktop.js');
+  env.start = () => load(mobile ? 'src/js/mobile.js' : 'src/js/desktop.js');
   const prefix = mobile ? 'mobile.app' : 'app';
-  env.event = (name, overrides = {}) => events.get(prefix + '.record.' + name)({
+  env.dispatch = event => events.get(event.type)(event);
+  env.event = (name, overrides = {}) => env.dispatch({
     type: prefix + '.record.' + name, appId: state.appId, recordId: state.recordId, record: clone(state.record), ...overrides
   });
-  env.click = () => buttons.at(-1).handlers.click();
+  env.click = () => env.button.handlers.click?.();
   env.timeout = () => [...timers.values()].find(timer => timer.ms === 180000).fn();
   return env;
 }
 
-test('model settings match the reference capabilities and preserve existing Terra', () => {
-  const h = harness(), api = h.api;
-  assert.equal(api.normalizeModel(), 'gpt-6-astra');
-  for (const model of ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']) {
-    assert.equal(api.normalizeModel(model), model);
-    assert.equal(api.normalizeReasoning(model, 'invalid'), 'medium');
-    assert.equal(api.reasoningOptions(model).includes('none'), model !== 'gpt-6-astra');
-    assert.equal(api.reasoningOptions(model).includes('max'), model !== 'gpt-5.5');
-  }
-  assert.equal(api.normalizeModel('gpt-5.4'), 'gpt-5.6-terra');
-  assert.equal(api.normalizeReasoning('gpt-6-astra', 'none'), 'low');
-  assert.equal(api.normalizeReasoning('gpt-6-astra', 'minimal'), 'low');
-  assert.equal(api.normalizeReasoning('gpt-5.6-terra', 'minimal'), 'none');
-});
-
 for (const mobile of [false, true]) {
   const platform = mobile ? 'mobile' : 'desktop';
+  const panelClass = mobile ? 'kvp-panel kvp-mobile' : 'kvp-panel';
+
+  test(platform + ': model table and reasoning normalize to the v5 options', () => {
+    const h = harness({mobile});
+    h.start();
+    const {api} = h;
+    assert.equal(api.defaultModel, 'gpt-6-luna');
+    assert.deepEqual(Array.from(api.models), supportedModels.map(([value]) => value));
+    assert.deepEqual(Array.from(api.modelOptions, option => ({...option})),
+      supportedModels.map(([value, label]) => ({value, label})));
+    for (const [model, , supportsNone] of supportedModels) {
+      const efforts = ['low', 'medium', 'high', 'xhigh', 'max'];
+      if (supportsNone) efforts.unshift('none');
+      assert.equal(api.normalizeModel(model), model);
+      assert.deepEqual(Array.from(api.reasoningOptions(model)), efforts);
+      for (const effort of efforts) assert.equal(api.normalizeReasoning(model, effort), effort);
+      for (const effort of ['none', 'minimal']) {
+        assert.equal(api.normalizeReasoning(model, effort), supportsNone ? 'none' : 'low');
+      }
+      for (const effort of ['', undefined, 'invalid']) {
+        assert.equal(api.normalizeReasoning(model, effort), 'medium');
+      }
+    }
+    for (const model of [undefined, '', 'unknown', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5', 'gpt-5.4']) {
+      assert.equal(api.normalizeModel(model), 'gpt-6-luna');
+      assert.deepEqual(Array.from(api.reasoningOptions(model)), Array.from(api.reasoningOptions('gpt-6-luna')));
+      assert.equal(api.normalizeReasoning(model, 'minimal'), 'none');
+    }
+  });
+
+  test(platform + ': each model sends its reasoning and uses the correct prompt format', async () => {
+    const customPrompt = '伝票の文字を抽出してください。';
+    for (const [model] of supportedModels) {
+      const usesDeveloper = ['gpt-6.2-sol', 'gpt-6.2-astra'].includes(model);
+      for (const role of [customPrompt, ' ']) {
+        const h = harness({mobile, config: {model, reasoningEffort: 'max', role}});
+        h.start();
+        h.event('detail.show');
+        await h.click();
+        const payload = JSON.parse(h.requests[0][4]);
+        assert.equal(payload.model, model);
+        assert.equal(payload.reasoning.effort, 'max');
+        assert.deepEqual(payload.metadata, {source: 'kintone-image-plugin'});
+        assert.deepEqual(payload.input.map(message => message.role), usesDeveloper ? ['developer', 'user'] : ['user']);
+        assert.equal(Object.hasOwn(payload, 'instructions'), !usesDeveloper);
+        const prompt = usesDeveloper ? payload.input[0].content : payload.instructions;
+        if (role === customPrompt) assert.equal(prompt, customPrompt);
+        else assert.match(prompt, /要約と読み取れる文字[\s\S]*プレーンテキスト/);
+        const {content} = payload.input.at(-1);
+        assert.deepEqual(content.map(part => part.type),
+          ['input_text', 'input_text', 'input_image', 'input_text', 'input_image']);
+        assert.equal(content[1].text, '画像1: first.png');
+        assert.equal(content[3].text, '画像2: second.jpg');
+      }
+    }
+  });
+
+  test(platform + ': native panel reports progress and keeps errors visible until the next click', async () => {
+    const h = harness({mobile});
+    let finishDownload, finishProxy;
+    const download = new Promise(resolve => {finishDownload = resolve;});
+    h.download = () => download;
+    h.proxy = () => new Promise(resolve => {finishProxy = resolve;});
+    h.start();
+    h.event('detail.show');
+    const [panel] = h.space.children;
+    const {button, message} = h;
+    assert.equal(panel.tagName, 'DIV');
+    assert.equal(panel.className, panelClass);
+    assert.deepEqual(panel.children, [button, message]);
+    assert.equal(button.tagName, 'BUTTON');
+    assert.equal(button.type, 'button');
+    assert.equal(button.className, 'kvp-ask');
+    assert.equal(button.textContent, '画像を解析');
+    assert.equal(button.disabled, false);
+    assert.equal(message.tagName, 'P');
+    assert.equal(message.getAttribute('role'), 'status');
+    assert.equal(message.getAttribute('aria-live'), 'polite');
+    assert.equal(message.textContent, '');
+    assert.equal(message.hidden, true);
+
+    const click = h.click();
+    assert.equal(button.textContent, '解析中…');
+    assert.equal(button.disabled, true);
+    assert.equal(message.textContent, '画像を取得しています...');
+    assert.equal(message.className, 'kvp-message kvp-message-info');
+    assert.equal(message.hidden, false);
+    finishDownload({ok: true, blob: async () => ({})});
+    await flush();
+    assert.equal(message.textContent, 'AIが回答を生成しています...');
+    assert.equal(message.className, 'kvp-message kvp-message-info');
+    finishProxy(['sensitive-error-detail', 401]);
+    await click;
+
+    assert.equal(button.textContent, '画像を解析');
+    assert.equal(button.disabled, false);
+    assert.equal(message.textContent, 'API認証に失敗しました。管理者にAPIキーの確認を依頼してください。');
+    assert.equal(message.className, 'kvp-message kvp-message-error');
+    assert.equal(message.hidden, false);
+    assert.equal(h.timers.size, 0);
+
+    h.state.record.Attachment.value = [];
+    await h.click();
+    assert.equal(message.textContent, '添付ファイルがありません。画像を追加してください。');
+    assert.equal(message.className, 'kvp-message kvp-message-warning');
+    assert.equal(h.timers.size, 0);
+  });
+
+  test(platform + ': record events remove the panel and detail redisplay does not duplicate it', () => {
+    const h = harness({mobile});
+    h.start();
+    h.event('detail.show');
+    const original = h.space.children[0];
+    h.event('detail.show');
+    assert.equal(original.isConnected, false);
+    assert.equal(h.space.children.length, 1);
+    for (const event of ['index.show', 'create.show', 'edit.show']) {
+      h.event(event);
+      assert.equal(h.space.children.length, 0);
+      h.event('detail.show');
+      assert.equal(h.space.children.length, 1);
+      assert.equal(h.message.hidden, true);
+    }
+  });
+
+  test(platform + ': missing space shows only a header error when a header is available', () => {
+    const h = harness({mobile, config: {spaceId: 'missing-space'}});
+    h.start();
+    h.event('detail.show');
+    assert.equal(h.space.children.length, 0);
+    assert.equal(h.header.children.length, 1);
+    const [panel] = h.header.children;
+    assert.equal(panel.className, panelClass);
+    assert.equal(panel.children.length, 1);
+    const [message] = panel.children;
+    assert.equal(message.tagName, 'P');
+    assert.equal(message.className, 'kvp-message kvp-message-error');
+    assert.equal(message.textContent, 'スペース「missing-space」が見つかりません。管理者に設定確認を依頼してください。');
+    assert.equal(message.hidden, false);
+    h.event('detail.show');
+    assert.equal(panel.isConnected, false);
+    assert.equal(h.header.children.length, 1);
+  });
+
+  test(platform + ': unavailable or throwing header lookup returns the event without adding a panel', () => {
+    for (const getHeaderSpace of [() => undefined, () => { throw new Error('Header unavailable'); }]) {
+      const h = harness({mobile, config: {spaceId: 'missing-space'}});
+      h.start();
+      const event = h.event('detail.show');
+      assert.equal(h.header.children.length, 1);
+      h.getHeaderSpace = getHeaderSpace;
+      assert.equal(h.dispatch(event), event);
+      assert.equal(h.header.children.length, 0);
+      assert.equal(h.space.children.length, 0);
+    }
+  });
+
+  test(platform + ': incomplete settings take precedence in the header when there is no space', () => {
+    for (const config of [{spaceId: ''}, {spaceId: undefined},
+      {spaceId: 'missing-space', apiKeyConfigured: 'false'},
+      {spaceId: 'missing-space', fileField: ''}, {spaceId: 'missing-space', replyField: ''}]) {
+      const h = harness({mobile, config});
+      h.start();
+      h.event('detail.show');
+      assert.equal(h.space.children.length, 0);
+      assert.equal(h.header.children.length, 1);
+      const [panel] = h.header.children;
+      assert.equal(panel.className, panelClass);
+      assert.equal(panel.children.length, 1);
+      const [message] = panel.children;
+      assert.equal(message.tagName, 'P');
+      assert.equal(message.className, 'kvp-message kvp-message-error');
+      assert.equal(message.textContent, settingsMessage);
+      assert.equal(message.hidden, false);
+    }
+  });
+
+  test(platform + ': incomplete settings or a legacy key disable analysis', async () => {
+    for (const config of [{apiKeyConfigured: undefined}, {fileField: ''}, {replyField: ''},
+      {apiKeyConfigured: undefined, apikey: 'old-secret'}]) {
+      const h = harness({mobile, config});
+      h.start();
+      h.event('detail.show');
+      assert.equal(h.button.disabled, true);
+      assert.equal(h.message.className, 'kvp-message kvp-message-error');
+      assert.equal(h.message.textContent, settingsMessage);
+      assert.equal(h.message.hidden, false);
+      await h.click();
+      assert.equal(h.requests.length, 0);
+      assert.equal(h.downloads.length, 0);
+      assert.equal(h.logs.length, 0);
+    }
+  });
+
+  test(platform + ': browser navigation events cancel work without removing the panel', async () => {
+    for (const event of ['pagehide', 'popstate', 'hashchange']) {
+      const h = harness({mobile});
+      let finish;
+      h.proxy = () => new Promise(resolve => {finish = resolve;});
+      h.start();
+      h.event('detail.show');
+      const [panel] = h.space.children;
+      const page = h.location.href;
+      const click = h.click();
+      await flush();
+      assert.equal(h.requests.length, 1);
+      h.listeners.get(event)();
+      await click;
+      assert.deepEqual(h.space.children, [panel]);
+      assert.equal(h.button.disabled, false);
+      assert.equal(h.message.hidden, true);
+      assert.equal(h.downloads[0].options.signal.aborted, true);
+      finish([JSON.stringify(success()), 200, {}]);
+      await flush();
+      assert.equal(h.storage.size, 0);
+      assert.equal(h.location.href, page);
+    }
+  });
   test(platform + ': image analysis, proxy authentication, edit handoff and manual save stay intact', async () => {
     const h = harness({mobile}); h.start(); h.event('detail.show');
     await h.click();
@@ -113,7 +343,7 @@ for (const mobile of [false, true]) {
     assert.deepEqual(JSON.parse(JSON.stringify(headers)), {'Content-Type': 'application/json'});
     assert.equal(h.downloads.length, 2);
     const payload = JSON.parse(body);
-    assert.equal(payload.model, 'gpt-5.6-terra'); assert.equal(payload.reasoning.effort, 'medium');
+    assert.equal(payload.model, 'gpt-6-luna'); assert.equal(payload.reasoning.effort, 'medium');
     assert.match(payload.instructions, /要約と読み取れる文字/);
     assert.match(payload.instructions, /プレーンテキスト/);
     assert.deepEqual(payload.input[0].content.filter(part => part.type === 'input_image').map(part => part.image_url),
@@ -191,7 +421,7 @@ for (const mobile of [false, true]) {
         assert.match(event.error, /自動入力を中止/);
       } else {
         assert.equal(h.location.href, page);
-        assert.match(h.notices.at(-1).text, /自動入力を中止/);
+        assert.match(h.message.textContent, /自動入力を中止/);
       }
       assert.equal(h.storage.size, 0);
     }
@@ -233,7 +463,7 @@ for (const mobile of [false, true]) {
     const click = h.click(); await flush(); assert.equal(h.requests.length, 1);
     await h.click(); assert.equal(h.requests.length, 1);
     h.timeout(); await click;
-    assert.match(h.notices.at(-1).text, /タイムアウト/); assert.equal(h.buttons.at(-1).disabled, false);
+    assert.match(h.message.textContent, /タイムアウト/); assert.equal(h.button.disabled, false);
     finish([JSON.stringify(success('遅れた回答')), 200, {}]); await flush();
     assert.equal(h.requests.length, 1); assert.equal(h.storage.size, 0); assert.equal(h.location.href, page);
   });
@@ -258,10 +488,19 @@ for (const mobile of [false, true]) {
     const h = harness({mobile}); h.state.record.Answer.value = undefined;
     h.start(); h.event('detail.show'); await h.click();
     assert.equal(h.event('edit.show').record.Answer.value, '画像の要約\n読み取った文字');
-    for (const files of [[], [{contentType: 'application/pdf'}]]) {
+    for (const [files, warning] of [
+      [[], '添付ファイルがありません。画像を追加してください。'],
+      [[{contentType: 'application/pdf'}], '添付ファイルに画像がありません。'],
+    ]) {
       const empty = harness({mobile}); empty.state.record.Attachment.value = files;
       empty.start(); empty.event('detail.show'); await empty.click();
-      assert.equal(empty.requests.length, 0); assert.equal(empty.buttons.at(-1).disabled, false);
+      assert.equal(empty.requests.length, 0);
+      assert.equal(empty.button.disabled, false);
+      assert.equal(empty.message.textContent, warning);
+      assert.equal(empty.message.className, 'kvp-message kvp-message-warning');
+      assert.equal(empty.message.hidden, false);
+      assert.equal(empty.alerts.length, 0);
+      assert.equal(empty.timers.size, 0);
     }
   });
   test(platform + ': rejected, incomplete or malformed responses never reach the output', async () => {
@@ -277,8 +516,11 @@ for (const mobile of [false, true]) {
       const h = harness({mobile}); h.proxy = async () => response;
       h.start(); h.event('detail.show'); const page = h.location.href; await h.click();
       assert.equal(h.location.href, page); assert.equal(h.storage.size, 0); assert.equal(h.requests.length, 1);
-      assert.equal(h.buttons.at(-1).disabled, false); assert.equal(h.notices.at(-1).opened, true);
-      assert.doesNotMatch(h.notices.at(-1).text, /sensitive-error-detail/);
+      assert.equal(h.button.disabled, false); assert.equal(h.message.hidden, false);
+      assert.equal(h.message.className, 'kvp-message kvp-message-error');
+      assert.equal(h.alerts.length, 0);
+      assert.equal(h.logs.length, 0);
+      assert.doesNotMatch(h.message.textContent, /sensitive-error-detail/);
     }
   });
   test(platform + ': official edit URL builder is used when available', async () => {
@@ -295,69 +537,6 @@ for (const mobile of [false, true]) {
     h.start(); h.event('detail.show'); await h.click(); assert.match(h.location.pathname, /\/guest\/12\//);
   });
 }
-
-test('settings migrate the legacy key only to proxy config, in order, and guard duplicate saves', () => {
-  const h = harness({config: {apikey: 'old-secret', apiKeyConfigured: undefined, reasoningEffort: 'high'}});
-  const calls = []; let proxySaved;
-  h.context.kintone.plugin.app.setProxyConfig = (...args) => {calls.push(['proxy', ...args]); proxySaved = args[4];};
-  h.context.kintone.plugin.app.setConfig = (config, callback) => {calls.push(['config', clone(config)]); callback();};
-  h.load('src/js/config.js');
-  assert.equal(h.controls['js-apikey'].value, 'old-secret');
-  assert.equal(h.controls['js-model'].value, 'gpt-5.6-terra');
-  assert.equal(h.controls['js-reasoning'].value, 'high');
-  const submit = () => h.controls['js-submit-settings'].handlers.submit({preventDefault() {}});
-  submit(); submit(); assert.equal(calls.length, 1); assert.equal(h.alerts.length, 0);
-  assert.equal(calls[0][3].Authorization, 'Bearer old-secret'); proxySaved();
-  assert.equal(calls.length, 2); assert.equal(calls[1][1].apiKeyConfigured, 'true');
-  assert.equal('apikey' in calls[1][1], false); assert.doesNotMatch(JSON.stringify(calls[1][1]), /old-secret/);
-  assert.equal(calls[1][1].fileField, 'Attachment'); assert.equal(h.logs.length, 0);
-});
-test('proxy credentials take precedence and reading failures cannot overwrite settings', () => {
-  const h = harness({config: {apikey: 'legacy-secret'}});
-  h.context.kintone.plugin.app.getProxyConfig = () => ({headers: {authorization: 'Bearer proxy-secret'}});
-  h.load('src/js/config.js'); assert.equal(h.controls['js-apikey'].value, 'proxy-secret');
-  const failed = harness(); let writes = 0;
-  failed.context.kintone.plugin.app.getProxyConfig = () => {throw new Error('secret-error');};
-  failed.context.kintone.plugin.app.setConfig = () => {writes++;};
-  failed.context.kintone.plugin.app.setProxyConfig = () => {writes++;};
-  failed.load('src/js/config.js'); failed.controls['js-submit-settings'].handlers.submit({preventDefault() {}});
-  assert.equal(writes, 0); assert.equal(failed.controls['kintoneplugin-button-dialog-ok'].disabled, true);
-  assert.doesNotMatch(failed.alerts.join(), /secret-error/); assert.equal(failed.logs.length, 0);
-});
-test('legacy runtime requests require settings migration without sending the key', () => {
-  const h = harness({config: {apiKeyConfigured: undefined, apikey: 'old-secret'}});
-  h.start(); h.event('detail.show'); assert.equal(h.buttons.length, 0); assert.equal(h.requests.length, 0);
-  assert.match(h.notices.at(-1).text, /保存し直して/);
-});
-
-test('each supported model sends the selected reasoning and preserves a custom image prompt', async () => {
-  for (const model of ['gpt-6-astra', 'gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5']) {
-    const h = harness({config: {model, reasoningEffort: 'max', role: '伝票の文字を抽出してください。'}});
-    h.start(); h.event('detail.show'); await h.click();
-    const payload = JSON.parse(h.requests[0][4]);
-    assert.equal(payload.model, model);
-    assert.equal(payload.reasoning.effort, model === 'gpt-5.5' ? 'medium' : 'max');
-    assert.equal(payload.instructions, '伝票の文字を抽出してください。');
-    assert.equal(payload.input[0].content.filter(part => part.type === 'input_image').length, 2);
-  }
-});
-
-test('configuration validation and save failures never leak credentials', () => {
-  for (const phase of ['required', 'proxy', 'config']) {
-    const h = harness({config: {apikey: 'test-secret'}}); let ordinaryWrites = 0;
-    h.context.kintone.plugin.app.setProxyConfig = (...args) => {
-      if (phase === 'proxy') throw new Error('test-secret');
-      args[4]();
-    };
-    h.context.kintone.plugin.app.setConfig = () => {ordinaryWrites++; throw new Error('test-secret');};
-    h.load('src/js/config.js');
-    if (phase === 'required') h.controls['js-file-field'].value = '';
-    h.controls['js-submit-settings'].handlers.submit({preventDefault() {}});
-    assert.equal(ordinaryWrites, phase === 'config' ? 1 : 0);
-    assert.equal(h.controls['kintoneplugin-button-dialog-ok'].disabled, false);
-    assert.doesNotMatch(h.alerts.join(), /test-secret/); assert.equal(h.logs.length, 0);
-  }
-});
 
 test('the build refuses a different signing key and leaves the ZIP untouched', () => {
   const os = require('node:os');

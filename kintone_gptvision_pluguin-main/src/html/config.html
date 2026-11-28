@@ -1,85 +1,79 @@
-<section class="settings">
-  <header class="settings-hero">
-    <h2 class="settings-heading">画像解析設定</h2>
-    <p class="kintoneplugin-desc">添付ファイルフィールドの画像をResponses APIで解析し、結果をテキストフィールドに出力します。</p>
-    <div class="model-summary">
-      <div class="badge badge-recommend">モデル対応</div>
-      <div>
-        <div class="model-name">GPT-6 / GPT-5.6 / GPT-5.5</div>
-        <div class="model-note">画像解析に使用するモデルを選択できます。</div>
-      </div>
-    </div>
+<section class="kvp-config">
+  <header class="kvp-config-hero">
+    <h2 class="kvp-config-heading">画像解析プラグイン設定</h2>
+    <p class="kintoneplugin-desc">添付ファイルの画像を OpenAI で解析し、結果を指定したフィールドに書き込みます。</p>
   </header>
 
-  <form class="js-submit-settings">
-    <div class="settings-card">
-      <h3 class="section-title">OpenAI設定</h3>
-      <div class="settings-grid">
-        <label class="settings-label" for="apikey">APIキー <span class="required">必須</span></label>
-        <div class="settings-control">
-          <input type="password" id="apikey" class="js-apikey kintoneplugin-input-text" placeholder="sk-..." autocomplete="off">
-          <div class="hint">APIキーは管理者だけが参照できる専用設定に保存します。</div>
+  <form id="kvp-config-form" class="js-submit-settings">
+    <div class="kvp-config-card">
+      <h3 class="kvp-config-title">基本設定</h3>
+      <div class="kvp-config-grid">
+        <label class="kvp-config-label" for="apikey">APIキー<span class="kvp-config-required">必須</span></label>
+        <div class="kvp-config-control">
+          <input type="password" id="apikey" class="js-apikey" placeholder="sk-..." autocomplete="new-password">
+          <div class="js-apikey-state kvp-config-hint">未設定</div>
+          <div class="kvp-config-hint">入力欄では伏せ字で表示します。組織のセキュリティポリシーに沿って管理してください。</div>
         </div>
 
-        <label class="settings-label" for="model">モデル</label>
-        <div class="settings-control">
-          <select id="model" class="js-model kintoneplugin-input-text">
-            <option value="gpt-6-astra">gpt-6-astra</option>
-            <option value="gpt-5.6-sol">gpt-5.6-sol</option>
-            <option value="gpt-5.6-terra">gpt-5.6-terra</option>
-            <option value="gpt-5.6-luna">gpt-5.6-luna</option>
-            <option value="gpt-5.5">gpt-5.5</option>
+        <label class="kvp-config-label" for="model">モデル</label>
+        <div class="kvp-config-control">
+          <select id="model" class="js-model"></select>
+          <div class="kvp-config-hint">GPT-6 Luna は低価格で大量処理向け（推奨）、GPT-6.2 Astra は高度な推論向け、GPT-6.2 Sol は日常業務向けです。保存済みのモデル設定は引き継ぎます。</div>
+        </div>
+
+        <label class="kvp-config-label" for="fileField">添付ファイルフィールド<span class="kvp-config-required">必須</span></label>
+        <div class="kvp-config-control">
+          <select id="fileField" class="js-file-field">
+            <option value="">選択してください</option>
           </select>
-          <div class="hint">保存済みの対応モデルは引き継がれます。新規設定の初期値は gpt-6-astra です。</div>
+          <div class="kvp-config-hint">解析する画像を入れる添付ファイルフィールド（テーブル外）。</div>
         </div>
 
-        <label class="settings-label" for="reasoning">思考の強さ</label>
-        <div class="settings-control">
-          <select id="reasoning" class="js-reasoning kintoneplugin-input-text">
-            <option value="none">none（最小）</option>
-            <option value="low">low</option>
-            <option value="medium" selected>medium</option>
-            <option value="high">high</option>
-            <option value="xhigh">xhigh</option>
-            <option value="max">max（最大）</option>
+        <label class="kvp-config-label" for="replyField">出力フィールド<span class="kvp-config-required">必須</span></label>
+        <div class="kvp-config-control">
+          <select id="replyField" class="js-reply-field">
+            <option value="">選択してください</option>
           </select>
-          <div class="hint">モデルにより選択可能な値が異なります。対応しない場合は自動的に調整されます。</div>
+          <div class="kvp-config-hint">文字列（複数行）を推奨。自動計算・ルックアップ・コピー先は選べません。</div>
         </div>
 
-        <label class="settings-label" for="role">システムプロンプト（任意）</label>
-        <div class="settings-control">
-          <textarea id="role" class="js-role kintoneplugin-input-text" rows="4" placeholder="例：画像の内容説明と文字抽出を日本語で行ってください。"></textarea>
-          <div class="hint">未入力時は画像解析用の既定プロンプトを使用します。</div>
+        <label class="kvp-config-label" for="spaceId">ボタンを置くスペース<span class="kvp-config-required">必須</span></label>
+        <div class="kvp-config-control">
+          <select id="spaceId" class="js-space-id">
+            <option value="">選択してください</option>
+          </select>
+          <div class="kvp-config-hint">レイアウトのスペース（グループ内も含む）。</div>
         </div>
       </div>
     </div>
 
-    <div class="settings-card">
-      <h3 class="section-title">kintoneフィールド設定</h3>
-      <div class="settings-grid">
-        <label class="settings-label" for="fileField">添付ファイルフィールドコード <span class="required">必須</span></label>
-        <div class="settings-control">
-          <input type="text" id="fileField" class="js-file-field kintoneplugin-input-text" placeholder="例：Attachment">
-          <div class="hint">画像が入っている添付ファイルフィールドコード。</div>
-        </div>
+    <div class="js-form-state kvp-config-hint">フォーム情報を読み込み中...</div>
 
-        <label class="settings-label" for="replyField">出力フィールドコード <span class="required">必須</span></label>
-        <div class="settings-control">
-          <input type="text" id="replyField" class="js-reply-field kintoneplugin-input-text" placeholder="例：Answer">
-          <div class="hint">解析結果を保存するテキスト（複数行）フィールドコード。</div>
-        </div>
+    <details class="kvp-config-details">
+      <summary class="kvp-config-summary">詳細設定（任意）</summary>
+      <div class="kvp-config-card kvp-config-details-body">
+        <div class="kvp-config-section">
+          <h4 class="kvp-config-section-title">AIの動作</h4>
+          <div class="kvp-config-grid">
+            <label class="kvp-config-label" for="reasoning">思考の深さ</label>
+            <div class="kvp-config-control">
+              <select id="reasoning" class="js-reasoning"></select>
+              <div class="kvp-config-hint">Astra・6.1 Sol・6.2 Sol は low〜max、6.1 Terra・6 Sol・6 Luna は none〜max。高いほど時間と費用がかかります。</div>
+            </div>
 
-        <label class="settings-label" for="spaceId">スペースID <span class="required">必須</span></label>
-        <div class="settings-control">
-          <input type="text" id="spaceId" class="js-space-id kintoneplugin-input-text" placeholder="例：ai-button">
-          <div class="hint">ボタンを配置するスペースフィールドのID。</div>
+            <label class="kvp-config-label" for="role">システムプロンプト</label>
+            <div class="kvp-config-control">
+              <textarea id="role" class="js-role" rows="4" placeholder="例：画像の内容説明と文字抽出を日本語で行ってください。"></textarea>
+              <div class="kvp-config-hint">空欄なら画像解析用の既定プロンプトを使います。</div>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-
-    <div class="settings-actions">
-      <button type="button" class="js-cancel-button kintoneplugin-button-dialog-cancel">キャンセル</button>
-      <button class="kintoneplugin-button-dialog-ok">保存</button>
-    </div>
+    </details>
   </form>
+
+  <div class="kvp-config-actions">
+    <button type="button" class="js-cancel-button kintoneplugin-button-dialog-cancel">キャンセル</button>
+    <button type="submit" class="js-save-button kintoneplugin-button-dialog-ok" form="kvp-config-form" disabled>保存</button>
+  </div>
 </section>

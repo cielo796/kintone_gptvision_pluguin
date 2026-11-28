@@ -1,13 +1,30 @@
 (function (PLUGIN_ID) {
+  // eslint-disable-next-line strict -- kintone loads this file as a classic script.
+  'use strict';
+
   const endpoint = 'https://api.openai.com/v1/responses';
-  const defaultModel = 'gpt-6-astra';
-  const models = [
-    'gpt-6-astra',
-    'gpt-5.6-sol',
-    'gpt-5.6-terra',
-    'gpt-5.6-luna',
-    'gpt-5.5',
+  const defaultModel = 'gpt-6-luna';
+  const modelTable = [
+    { value: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', supportsNone: false },
+    {
+      value: 'gpt-6.2-sol',
+      label: 'GPT-6.2 Sol',
+      supportsNone: false,
+      developerMessage: true,
+    },
+    {
+      value: 'gpt-6.2-astra',
+      label: 'GPT-6.2 Astra',
+      supportsNone: false,
+      developerMessage: true,
+    },
+    { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', supportsNone: true },
+    { value: 'gpt-6-astra', label: 'GPT-6 Astra', supportsNone: false },
+    { value: 'gpt-6-sol', label: 'GPT-6 Sol', supportsNone: true },
+    { value: defaultModel, label: 'GPT-6 Luna（推奨）', supportsNone: true },
   ];
+  const modelOptions = modelTable.map(({ value, label }) => ({ value, label }));
+  const models = modelTable.map(({ value }) => value);
   const defaultPrompt = [
     '添付画像を解析し、内容の要約と読み取れる文字を日本語で出力してください。',
     '複数枚ある場合は、ファイル名を見出しにして順番に出力してください。',
@@ -23,21 +40,20 @@
     error instanceof UserError
       ? error.message
       : '処理に失敗しました。設定と通信状況を確認して、もう一度お試しください。';
-  // Existing unsupported model settings previously ran on Terra; preserve that fallback.
-  const normalizeModel = (model) => {
-    if (models.includes(model)) return model;
-    return model ? 'gpt-5.6-terra' : defaultModel;
-  };
+  const normalizeModel = (model) =>
+    models.includes(model) ? model : defaultModel;
   const reasoningOptions = (model) => {
-    const options = ['low', 'medium', 'high', 'xhigh'];
-    if (model !== 'gpt-6-astra') options.unshift('none');
-    if (model !== 'gpt-5.5') options.push('max');
+    const normalized = normalizeModel(model);
+    const options = ['low', 'medium', 'high', 'xhigh', 'max'];
+    if (modelTable.find(({ value }) => value === normalized).supportsNone)
+      options.unshift('none');
     return options;
   };
   const normalizeReasoning = (model, effort) => {
-    let desired = effort === 'minimal' ? 'none' : effort;
-    if (model === 'gpt-6-astra' && desired === 'none') desired = 'low';
-    return reasoningOptions(model).includes(desired) ? desired : 'medium';
+    const options = reasoningOptions(model);
+    const desired = effort === 'minimal' ? 'none' : effort;
+    if (options.includes(desired)) return desired;
+    return desired === 'none' ? 'low' : 'medium';
   };
   function requestData(config, images) {
     const model = normalizeModel(config.model);
@@ -54,13 +70,19 @@
         image_url: 'data:' + image.contentType + ';base64,' + image.base64,
       });
     });
-    return {
+    const prompt = (config.role || '').trim() || defaultPrompt;
+    const payload = {
       model,
-      instructions: (config.role || '').trim() || defaultPrompt,
       input: [{ role: 'user', content }],
       reasoning: { effort: normalizeReasoning(model, config.reasoningEffort) },
       metadata: { source: 'kintone-image-plugin' },
     };
+    if (modelTable.find(({ value }) => value === model).developerMessage) {
+      payload.input.unshift({ role: 'developer', content: prompt });
+    } else {
+      payload.instructions = prompt;
+    }
+    return payload;
   }
   function readResponse(body, status) {
     if (status === 401)
@@ -264,34 +286,22 @@
     }
     return url.href;
   }
-  function start({
-    recordApi,
-    getAppId,
-    prefix,
-    Button,
-    Notification,
-    mobile,
-  }) {
+  function start({ recordApi, getAppId, prefix, mobile, getHeaderSpace }) {
     const config = kintone.plugin.app.getConfig(PLUGIN_ID) || {};
     let current;
     function dispose() {
       if (!current) return;
       current.active = false;
       current.cancel?.();
-      clearTimeout(current.noticeTimer);
-      current.notification.close();
-      current.button?.remove();
+      current.panel.remove();
       current = null;
     }
-    function notify(session, text, duration = 4000) {
-      clearTimeout(session.noticeTimer);
-      session.notification.text = text;
-      session.notification.open();
-      if (duration)
-        session.noticeTimer = setTimeout(
-          () => session.notification.close(),
-          duration,
-        );
+    function showMessage(message, text, type) {
+      message.textContent = text || '';
+      message.className = type
+        ? 'kvp-message kvp-message-' + type
+        : 'kvp-message';
+      message.hidden = !text;
     }
     ['pagehide', 'popstate', 'hashchange'].forEach((name) => {
       window.addEventListener(name, () => current?.cancel?.());
@@ -315,39 +325,66 @@
     });
     kintone.events.on(prefix + '.record.detail.show', (event) => {
       dispose();
-      const space = recordApi.getSpaceElement(config.spaceId);
-      if (!space) return event;
+      const settingsError =
+        config.apiKeyConfigured !== 'true' ||
+        !config.fileField ||
+        !config.replyField ||
+        !config.spaceId
+          ? '管理者がプラグイン設定を保存し直して、アプリを更新してください。APIキーの保存方式が更新されています。'
+          : '';
+      const space = config.spaceId
+        ? recordApi.getSpaceElement(config.spaceId)
+        : null;
+      let container = space;
+      if (!container) {
+        try {
+          container = getHeaderSpace();
+        } catch (error) {
+          return event;
+        }
+        if (!container) return event;
+      }
+      const panel = document.createElement('div');
+      panel.className = mobile ? 'kvp-panel kvp-mobile' : 'kvp-panel';
+      const message = document.createElement('p');
+      message.setAttribute('role', 'status');
+      message.setAttribute('aria-live', 'polite');
+      showMessage(message);
       const session = {
         active: true,
         busy: false,
-        revision: revisionOf(event.record),
-        notification: new Notification({ text: '', duration: -1 }),
+        panel,
       };
       current = session;
-      if (
-        config.apiKeyConfigured !== 'true' ||
-        ['fileField', 'replyField', 'spaceId'].some((key) => !config[key])
-      ) {
-        notify(
-          session,
-          '管理者がプラグイン設定を保存し直して、アプリを更新してください。APIキーの保存方式が更新されています。',
-          0,
+      container.appendChild(panel);
+      if (!space) {
+        panel.appendChild(message);
+        showMessage(
+          message,
+          settingsError ||
+            `スペース「${config.spaceId}」が見つかりません。管理者に設定確認を依頼してください。`,
+          'error',
         );
         return event;
       }
-      const button = new Button({
-        text: '画像を解析',
-        type: 'submit',
-        id: 'ai-image-button',
-        className: 'js-openai-image-button',
-        visible: true,
-      });
-      session.button = button;
-      space.appendChild(button);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'kvp-ask';
+      button.textContent = '画像を解析';
+      panel.appendChild(button);
+      panel.appendChild(message);
+      if (settingsError) {
+        button.disabled = true;
+        showMessage(message, settingsError, 'error');
+        return event;
+      }
+      const detailRevision = revisionOf(event.record);
       button.addEventListener('click', async () => {
         if (!session.active || session.busy) return;
         session.busy = true;
         button.disabled = true;
+        button.textContent = '解析中…';
+        showMessage(message);
         const page = window.location.href;
         const appId = getAppId();
         const recordId = recordApi.getId();
@@ -359,6 +396,7 @@
           session.cancel = null;
           session.busy = false;
           button.disabled = false;
+          button.textContent = '画像を解析';
         };
         const checkCurrent = () => {
           if (
@@ -393,7 +431,7 @@
           const initial = recordApi.get()?.record;
           if (!appId || !recordId || !initial)
             fail('レコードを取得できませんでした。画面を開き直してください。');
-          const initialRevision = revisionOf(initial) || session.revision;
+          const initialRevision = revisionOf(initial) || detailRevision;
           const output = initial[config.replyField];
           if (!output || typeof valueOf(output) !== 'string')
             fail(
@@ -401,18 +439,22 @@
             );
           const files = initial[config.fileField]?.value;
           if (!Array.isArray(files) || !files.length) {
-            alert('添付ファイルがありません。画像を追加してください。');
+            showMessage(
+              message,
+              '添付ファイルがありません。画像を追加してください。',
+              'warning',
+            );
             return;
           }
           const initialFiles = JSON.stringify(files);
-          notify(session, '画像を取得しています...', 0);
+          showMessage(message, '画像を取得しています...', 'info');
           const images = await buildImages(files, controller.signal);
           checkCurrent();
           if (!images.length) {
-            notify(session, '添付ファイルに画像がありません。', 2000);
+            showMessage(message, '添付ファイルに画像がありません。', 'warning');
             return;
           }
-          notify(session, 'AIが回答を生成しています...', 0);
+          showMessage(message, 'AIが回答を生成しています...', 'info');
           const text = await requestResponse(requestData(config, images));
           checkCurrent();
           const editUrl = await buildEditUrl(page, appId, recordId, mobile);
@@ -442,8 +484,7 @@
               '解析結果を一時保存できませんでした。ブラウザーの保存領域の設定を確認してください。',
             );
           }
-          clearTimeout(session.noticeTimer);
-          session.notification.close();
+          showMessage(message);
           // The response is complete. Our own navigation must not cancel the
           // request and delete the result before edit.show can consume it.
           clearTimeout(timer);
@@ -459,11 +500,8 @@
             session.active &&
             current === session
           )
-            notify(session, errorMessage(error));
-          else {
-            clearTimeout(session.noticeTimer);
-            session.notification.close();
-          }
+            showMessage(message, errorMessage(error), 'error');
+          else showMessage(message);
         } finally {
           request.valid = false;
           controller.abort();
@@ -480,6 +518,7 @@
     endpoint,
     defaultModel,
     models,
+    modelOptions,
     normalizeModel,
     reasoningOptions,
     normalizeReasoning,

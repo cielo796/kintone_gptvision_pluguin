@@ -1,4 +1,4 @@
-# kintone画像OCRプラグイン（OpenAI Responses API）
+# kintone画像解析プラグイン（OpenAI Responses API）
 
 添付画像を解析し、内容の要約と読み取れる文字を日本語で出力するプラグインです。PC・モバイルに対応しています。
 
@@ -10,6 +10,17 @@
 4. 内容を確認して、ユーザーがレコードを保存します。
 
 画像ファイル（`image/*`）を添付順に送信します。画像以外の添付ファイルは対象外です。既定プロンプトは従来どおり「画像の要約と文字抽出」「複数画像はファイル名ごとに出力」「プレーンテキスト」です。設定したシステムプロンプトも引き継ぎます。
+
+## バージョン5の変更
+
+- 選べるモデルを GPT-6.1 Sol / GPT-6.2 Sol / GPT-6.2 Astra / GPT-6.1 Terra / GPT-6 Astra / GPT-6 Sol / GPT-6 Luna の7つにしました。GPT-5 系（5.6 Sol・Terra・Luna、5.5）は外しました。
+- 新規設定の初期値と推奨は GPT-6 Luna / medium です。**GPT-5 系など一覧にないモデルを保存しているアプリは、アプリ更新後に GPT-6 Luna で送信します**（v4 までの「Terra に置き換え」は廃止）。
+- 思考の深さは、GPT-6 Astra・6.1 Sol・6.2 Sol が low〜max（none は low に変換）、6.1 Terra・6 Sol・6 Luna が none〜max です。
+- GPT-6.2 系では、システムプロンプト（または既定プロンプト）を developer メッセージとして入力の先頭に置きます。他のモデルは従来の形式です。
+- 設定画面を刷新しました。添付ファイルフィールド・出力フィールド・スペースは、フォームから読み込んだ一覧から選びます。思考の深さとシステムプロンプトは「詳細設定（任意）」にあります。
+- レコード画面のボタンと案内を、kintone 標準の見た目のボタンと、その下に出る案内文に変えました。案内は自動で消えません。添付ファイルがないときも、ダイアログではなくボタンの下に表示します。
+- kintone UI Component（unpkg からの読み込み）をやめ、外部 CDN を使わなくなりました。
+- 仕様書と実装メモは `docs/` にあります。
 
 ## バージョン4への更新
 
@@ -38,24 +49,23 @@
 | 項目 | 内容 |
 | --- | --- |
 | APIキー | OpenAI APIキー。kintoneの専用プロキシ設定へ保存 |
-| モデル | GPT-6 Astra、GPT-5.6 Sol / Terra / Luna、GPT-5.5 |
+| モデル | GPT-6.1 Sol / 6.2 Sol / 6.2 Astra / 6.1 Terra / 6 Astra / 6 Sol / 6 Luna（推奨） |
 | 思考の強さ | 選択したモデルが対応する値 |
 | システムプロンプト | 任意。空欄時は従来の画像解析用プロンプト |
-| 添付ファイルフィールドコード | 画像を格納するフィールド |
-| 出力フィールドコード | 解析結果を入力するフィールド |
-| スペースID | 解析ボタンを配置するスペースの要素ID |
+| 添付ファイルフィールド | 画像を格納するフィールド（一覧から選択） |
+| 出力フィールド | 解析結果を入力するフィールド（一覧から選択） |
+| ボタンを置くスペース | 解析ボタンを配置するスペース（一覧から選択） |
 
-新規設定の初期モデルは参照コードと同じ `gpt-6-astra`、思考の強さは `medium` です。保存済みの対応モデル（`gpt-5.6-terra`など）は維持します。旧版の対応外モデル設定は従来と同じTerraへ正規化します。
+新規設定の初期モデルは `gpt-6-luna`、思考の強さは `medium` です。保存済みの対応モデルは維持し、一覧にないモデルは `gpt-6-luna` にします。
 
 | モデル | 思考の強さ |
 | --- | --- |
-| gpt-6-astra | low / medium / high / xhigh / max |
-| gpt-5.6-sol / terra / luna | none / low / medium / high / xhigh / max |
-| gpt-5.5 | none / low / medium / high / xhigh |
+| gpt-6.1-sol / gpt-6.2-sol / gpt-6.2-astra / gpt-6-astra | low / medium / high / xhigh / max |
+| gpt-6.1-terra / gpt-6-sol / gpt-6-luna | none / low / medium / high / xhigh / max |
 
-Astraの `none / minimal` は `low`、他モデルの `minimal` は `none` に変換します。その他の非対応値は `medium` になります。APIの利用権限は契約・プロジェクトの設定に依存します。
+`minimal` は `none` に、none 非対応モデルの `none` は `low` に変換します。その他の非対応値は `medium` になります。APIの利用権限は契約・プロジェクトの設定に依存します。
 
-公式仕様：[GPT-6 Astra](https://developers.openai.com/api/docs/models/gpt-6-astra)、[GPT-5.6 Sol](https://developers.openai.com/api/docs/models/gpt-5.6-sol)、[Terra](https://developers.openai.com/api/docs/models/gpt-5.6-terra)、[Luna](https://developers.openai.com/api/docs/models/gpt-5.6-luna)、[GPT-5.5](https://developers.openai.com/api/docs/models/gpt-5.5)。
+公式仕様：[GPT-6.2 Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra)、[GPT-6.2 Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol)、[GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra)、[GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna)、[移行ガイド](https://developers.openai.com/api/docs/guides/latest-model)。
 
 ## 修正した指摘事項
 
