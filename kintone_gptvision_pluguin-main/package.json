@@ -1,18 +1,21 @@
 {
   "name": "chatgpt-plugin",
-  "version": "0.1.0",
+  "version": "2.1.1",
   "scripts": {
     "start": "node scripts/npm-start.js",
     "develop": "npm run build -- --watch",
-    "build": "kintone-plugin-packer --ppk private.ppk --out dist/plugin.zip src",
+    "build": "node scripts/build-plugin.js",
     "lint": "eslint src",
-    "upload": "kintone-plugin-uploader dist/plugin.zip --watch --waiting-dialog-ms 3000"
+    "upload": "kintone-plugin-uploader dist/plugin.zip --watch --waiting-dialog-ms 3000",
+    "test": "node --test tests/*.test.cjs"
   },
   "devDependencies": {
     "@cybozu/eslint-config": "^23.0.0",
     "@kintone/plugin-packer": "^8.0.5",
     "@kintone/plugin-uploader": "^9.0.5",
     "eslint": "^8.57.0",
-    "npm-run-all": "^4.1.5"
-  }
+    "npm-run-all": "^4.1.5",
+    "prettier": "^3.3.3"
+  },
+  "kintonePluginId": "ffmkgkhndpfhjcdpchldhfbigdjflifm"
 }

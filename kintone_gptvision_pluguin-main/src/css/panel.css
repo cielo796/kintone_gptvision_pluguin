@@ -1,0 +1,70 @@
+.kvp-panel {
+  box-sizing: border-box;
+  width: 0;
+  min-width: 100%;
+  max-width: 100%;
+  padding: 0 8px;
+  margin: 4px 0 12px;
+  color: #333;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.kvp-ask {
+  min-width: 163px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 24px;
+  margin: 0;
+  border: 1px solid #e3e7e8;
+  border-radius: 0;
+  background: #f7f9fa;
+  box-shadow: 1px 1px 1px #fff inset;
+  color: #3498db;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.kvp-ask:hover {
+  background: #f7f9fa;
+  box-shadow: 0 0 2px rgba(0, 0, 0, .1);
+}
+
+.kvp-ask:focus-visible {
+  outline: 3px solid #3498db;
+  outline-offset: 2px;
+}
+
+.kvp-ask:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+.kvp-message {
+  margin: 8px 0 0;
+}
+
+.kvp-message-info {
+  color: #526174;
+}
+
+.kvp-message-warning {
+  color: #785000;
+}
+
+.kvp-message-error {
+  color: #aa2222;
+}
+
+.kvp-mobile .kvp-ask {
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .kvp-ask {
+    width: 100%;
+  }
+}

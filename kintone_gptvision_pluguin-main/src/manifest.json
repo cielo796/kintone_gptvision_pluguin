@@ -1,55 +1,49 @@
 {
   "manifest_version": 1,
-  "version": 1,
+  "version": 5,
   "type": "APP",
   "desktop": {
     "js": [
-      "https://unpkg.com/kintone-ui-component/umd/kuc.min.js",
+      "js/common.js",
       "js/desktop.js"
     ],
     "css": [
-      "https://unpkg.com/kintone-ui-component/umd/kuc.min.css", 
-      "css/51-modern-default.css",
-      "css/desktop.css"
+      "css/panel.css"
     ]
   },
   "icon": "image/icon.png",
   "config": {
     "html": "html/config.html",
     "js": [
-      "https://unpkg.com/kintone-ui-component/umd/kuc.min.js",
+      "js/common.js",
       "js/config.js"
     ],
     "css": [
-      "https://unpkg.com/kintone-ui-component/umd/kuc.min.css", 
-      "css/51-modern-default.css",
       "css/config.css"
     ],
     "required_params": [
-      "apikey",
+      "apiKeyConfigured",
       "model",
-      "role",
-      "contentField",
+      "fileField",
       "replyField",
       "spaceId"
     ]
   },
   "name": {
-    "en": "chatgpt-plugin",
-    "ja": "chatgpt-plugin"
+    "en": "kintone Image Analysis Plugin (OpenAI Edition)",
+    "ja": "kintone画像解析プラグイン(OpenAI対応版)"
   },
   "description": {
-    "en": "Plugin to use ChatGPT API in Kintone",
-    "ja": "ChatGPTAPIをkintioneで使うためのプラグイン"
+    "en": "Analyze attached images with the OpenAI Responses API and write results to a Kintone field",
+    "ja": "添付画像をOpenAI Responses APIで解析し、結果をkintoneのフィールドに出力するプラグイン"
   },
   "mobile": {
     "js": [
-      "https://unpkg.com/kintone-ui-component/umd/kuc.min.js",
+      "js/common.js",
       "js/mobile.js"
     ],
     "css": [
-      "https://unpkg.com/kintone-ui-component/umd/kuc.min.css", 
-      "css/mobile.css"
+      "css/panel.css"
     ]
   }
 }
